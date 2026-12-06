@@ -1,0 +1,22 @@
+[project]
+name = "project001"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Ali Abedi", email = "ali.abedi.17.ir@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "einops>=0.8.2",
+    "numpy>=2.5.5",
+    "pytest>=9.2.0",
+    "torch>=2.15.0",
+]
+
+[project.scripts]
+project001 = "project001:main"
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14.0"]
+build-backend = "uv_build"
