@@ -55,3 +55,53 @@ These predictions reflect my current understanding and expectations. They are no
 These predictions were recorded before observing the main experimental results. I will preserve the original values and document any subsequent changes separately, with dates and explanations.
 
 The purpose of these predictions is to compare my initial expectations with empirical findings, not to adjust the experiments to produce the expected outcomes..
+
+
+---
+
+## C3 — Additional Reasoning for Preregistered Predictions
+
+**Date:** December 8, 2026  
+**Status:** Additional explanations of the original predictions recorded on December 5, 2026. No numerical predictions have been changed.
+
+### H1 — Transformer vs. Baselines
+
+**Reasoning:**
+
+In MicroWorld, predicting the next state may require more than observing the most recent action or recognizing repeated patterns. The model may need to track events across the entire history to understand how objects have changed over time and how interactions between different objects affect future outcomes.
+
+Simple baselines (B0–B3) may struggle with these long-range dependencies because they rely on limited information or relatively simple prediction mechanisms.
+
+In contrast, the Transformer's attention mechanism allows it to connect earlier events with the current context and potentially develop useful internal representations of the world.
+
+Therefore, I expect the Transformer to outperform the strongest non-oracle baseline by approximately 20 percentage points. This value is my initial estimate rather than a theoretically guaranteed improvement.
+
+### H2 — Hidden-State Probing
+
+**Reasoning:**
+
+I expect training on sequences of world-state transitions to encourage the Transformer to develop internal representations that preserve meaningful information about hidden states.
+
+Some of this information may become linearly decodable from the model's hidden activations. Therefore, I predict approximately 80% linear probe accuracy for the trained Transformer, compared with approximately 50% for a randomly initialized Transformer, corresponding to an improvement of 30 percentage points.
+
+However, this outcome is not guaranteed. The model may represent information nonlinearly, rely on statistical shortcuts, or learn only partial information about the underlying world state.
+
+### H3 — Out-of-Distribution Generalization
+
+**Reasoning:**
+
+As the amount of training data increases, the Transformer may encounter a wider variety of scenarios, state transitions, and combinations of previously observed elements.
+
+This additional exposure may help the model learn more general representations of the world's transition rules instead of relying primarily on memorized patterns.
+
+Therefore, I expect the ID-to-OOD accuracy gap to decrease from approximately 30 percentage points to approximately 10 percentage points as training data increases.
+
+However, I do not expect the gap to disappear completely because generalization to unfamiliar combinations may remain difficult, and additional training data does not necessarily guarantee better generalization.
+
+---
+
+### Documentation Note
+
+These explanations were added on December 8, 2026, after the original numerical predictions were recorded. They clarify the reasoning behind H1, H2, and H3 without modifying the original predicted values.
+
+The original predictions remain unchanged and will be compared with the experimental results.
