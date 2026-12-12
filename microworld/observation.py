@@ -2,8 +2,9 @@
 
     o_t = (LocalView_{5x5}, Inventory)
 
-This module contains the observation data model (§9.1) and exact 2D
-visibility (§9.2–§9.3). `observe()` and serialization are not implemented yet.
+This module contains the observation data model (§9.1), exact 2D visibility
+(§9.2–§9.3) and `observe()`. Serialization (schema, token vocabulary,
+canonical color order; §12) is not implemented yet.
 
 Non-leakage by construction: no type below has a field for a door/safe id,
 a room id, absolute coordinates, a door's `is_locked`, a pending event, or a
@@ -281,3 +282,115 @@ def is_cell_visible(config: WorldConfig, state: WorldState, target_pos: Coord) -
     walls = config.walls_by_room.get(state.player_room, frozenset())
     return not is_occluded(state.player_pos, target_pos, walls)
 
+
+# =============================================================================
+# observe(): O(s) = (LocalView_{5x5}, Inventory)   (§9.1, §9.3)
+# =============================================================================
+
+
+@dataclass(frozen=True)
+class _RoomIndex:
+    """Per-call lookup of the current room's static and mutable entities.
+
+    Built fresh from config/state on each observe() call: nothing is cached
+    across calls, so observation can never go stale or mutate state.
+
+    Shallowly immutable only: `frozen=True` stops field reassignment, but the
+    dicts themselves are mutable. Safe because the index is private, short-lived,
+    and never mutated after construction; do not treat it as deeply immutable.
+
+    Assumes a valid config: if two endpoints or two safes shared a cell, the
+    later one would silently overwrite the earlier here. Rejecting such
+    overlaps (§2.6) is world validation's job, not observation's.
+    """
+
+    walls: frozenset[Coord]
+    door_at: dict[Coord, str]  # local pos -> logical door_id (internal only)
+    door_color: dict[str, KeyColor]  # door_id -> static color
+    safe_at: dict[Coord, str]  # local pos -> safe_id (internal only)
+    keys_at: dict[Coord, frozenset[KeyColor]]  # ground keys only
+
+
+def _build_room_index(config: WorldConfig, state: WorldState) -> _RoomIndex:
+    room = state.player_room
+
+    door_at: dict[Coord, str] = {}
+    for door_id, door_cfg in config.doors.items():
+        for ep in (door_cfg.endpoint_a, door_cfg.endpoint_b):
+            if ep.room_id == room:
+                door_at[ep.pos] = door_id
+
+    safe_at = {
+        safe_cfg.pos: safe_id
+        for safe_id, safe_cfg in config.safes.items()
+        if safe_cfg.room_id == room
+    }
+
+    keys: dict[Coord, set[KeyColor]] = {}
+    for color, loc in state.key_locations.items():
+        if loc.category == "on_ground" and loc.room_id == room and loc.pos is not None:
+            keys.setdefault(loc.pos, set()).add(color)
+
+    return _RoomIndex(
+        walls=frozenset(config.walls_by_room.get(room, frozenset())),
+        door_at=door_at,
+        door_color={door_id: config.doors[door_id].color for door_id in door_at.values()},
+        safe_at=safe_at,
+        keys_at={pos: frozenset(cs) for pos, cs in keys.items()},
+    )
+
+
+def _visible_contents(state: WorldState, index: _RoomIndex, pos: Coord) -> CellObservation:
+    """Permitted contents of a cell already known to be visible (§9.1).
+
+    Only permitted attributes are read: a door's color and is_open (via its
+    one shared logical DoorState, never is_locked); a safe's is_open, and its
+    content only when open.
+    """
+    if pos in index.walls:
+        return CellObservation.wall()
+
+    door_id = index.door_at.get(pos)
+    if door_id is not None:
+        # Both endpoints map to the same door_id, hence the same shared state.
+        return CellObservation.door_cell(
+            color=index.door_color[door_id],
+            is_open=state.door_states[door_id].is_open,
+        )
+
+    safe_id = index.safe_at.get(pos)
+    if safe_id is not None:
+        if not state.safe_states[safe_id].is_open:
+            return CellObservation.safe_cell(is_open=False)  # contents never read
+        return CellObservation.safe_cell(is_open=True, stored_key=state.stored_key_in_safe(safe_id))
+
+    return CellObservation.floor(ground_keys=index.keys_at.get(pos, frozenset()))
+
+
+def observe(config: WorldConfig, state: WorldState) -> Observation:
+    """Model-facing observation of `state` (§9). Pure: deterministic, no
+    randomness, no mutation. Internal ids, room id and absolute coordinates
+    are used for lookup only and never reach the returned Observation."""
+    index = _build_room_index(config, state)
+    pr, pc = state.player_pos
+
+    rows: list[tuple[CellObservation, ...]] = []
+    for dr in range(-VIEW_RADIUS, VIEW_RADIUS + 1):
+        row: list[CellObservation] = []
+        for dc in range(-VIEW_RADIUS, VIEW_RADIUS + 1):
+            pos = (pr + dr, pc + dc)
+            # §9.3 precedence. Visibility is decided BEFORE any content is read.
+            if not (0 <= pos[0] < config.room_height and 0 <= pos[1] < config.room_width):
+                cell = CellObservation.wall()  # 1. out of bounds
+            elif pos == state.player_pos:
+                cell = CellObservation.floor(  # 2. player cell (+ co-located keys)
+                    has_player=True, ground_keys=index.keys_at.get(pos, frozenset())
+                )
+            elif is_occluded(state.player_pos, pos, index.walls):
+                cell = CellObservation.unknown()  # 3. occluded
+            else:
+                cell = _visible_contents(state, index, pos)  # 4. visible contents
+            row.append(cell)
+        rows.append(tuple(row))
+
+    return Observation(local_view=tuple(rows), inventory=frozenset(state.inventory))
