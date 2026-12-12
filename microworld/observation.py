@@ -1,9 +1,9 @@
-"""Model-facing observation data model (spec §9.1).
+"""Model-facing observation (spec §9).
 
     o_t = (LocalView_{5x5}, Inventory)
 
-Only the data model lives here; `observe()`, occlusion (§9.2–§9.3) and
-serialization are not implemented yet.
+This module contains the observation data model (§9.1) and exact 2D
+visibility (§9.2–§9.3). `observe()` and serialization are not implemented yet.
 
 Non-leakage by construction: no type below has a field for a door/safe id,
 a room id, absolute coordinates, a door's `is_locked`, a pending event, or a
@@ -14,9 +14,11 @@ closed safe's contents. Positions are implicit in the window slot
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from fractions import Fraction
+from typing import Iterable, Literal
 
-from microworld.config import ALL_KEY_COLORS, KeyColor
+from microworld.config import ALL_KEY_COLORS, Coord, KeyColor, WorldConfig
+from microworld.state import WorldState
 
 VIEW_RADIUS = 2
 VIEW_SIZE = 2 * VIEW_RADIUS + 1  # 5
@@ -194,4 +196,88 @@ class Observation:
         if not (-VIEW_RADIUS <= d_row <= VIEW_RADIUS and -VIEW_RADIUS <= d_col <= VIEW_RADIUS):
             raise IndexError(f"Offset out of window: {(d_row, d_col)}")
         return self.local_view[d_row + VIEW_RADIUS][d_col + VIEW_RADIUS]
+
+
+# =============================================================================
+# Visibility (§9.2–§9.3): exact 2D center-to-center ray vs. open wall squares
+# =============================================================================
+#
+# Cell (r, c) is the unit square with OPEN interior (r-1/2, r+1/2) x (c-1/2, c+1/2).
+# The ray from P to Q is  X(u) = P + u * (Q - P),  u in (0, 1)  (open segment).
+#
+# Slab method: X(u) is inside the open square of W exactly when BOTH
+#     |r_p + u*dr - r_w| < 1/2     (row slab)
+#     |c_p + u*dc - c_w| < 1/2     (column slab)
+# Each condition holds on an open u-interval. The ray enters the interior iff
+# the intersection of the two intervals with (0, 1) is non-empty, i.e.
+#     max(lows) < min(highs)      (strict).
+# Strictness is what makes corner-only and boundary-only contact non-blocking:
+# touching a corner gives lo == hi, an empty open interval.
+# All arithmetic uses Fraction, so there is no floating-point tolerance.
+
+_HALF = Fraction(1, 2)
+_UnitInterval = tuple[Fraction, Fraction]
+
+
+def _open_slab_interval(p: int, d: int, w: int) -> _UnitInterval | None:
+    """Open u-interval where |p + u*d - w| < 1/2, or None if it is empty.
+
+    For d == 0 the coordinate is constant: either always inside (p == w,
+    returned as the whole unit range) or never inside (p != w, since
+    integers differ by at least 1 > 1/2).
+    """
+    if d == 0:
+        return (Fraction(0), Fraction(1)) if p == w else None
+    a = Fraction(w - p) - _HALF
+    b = Fraction(w - p) + _HALF
+    lo, hi = a / d, b / d
+    return (lo, hi) if lo < hi else (hi, lo)
+
+
+def segment_crosses_cell_interior(p: Coord, q: Coord, cell: Coord) -> bool:
+    """True iff the open segment between the centers of p and q enters the
+    open interior of `cell`'s unit square. Pure geometry; no world state."""
+    dr, dc = q[0] - p[0], q[1] - p[1]
+    row_iv = _open_slab_interval(p[0], dr, cell[0])
+    col_iv = _open_slab_interval(p[1], dc, cell[1])
+    if row_iv is None or col_iv is None:
+        return False
+    lo = max(Fraction(0), row_iv[0], col_iv[0])
+    hi = min(Fraction(1), row_iv[1], col_iv[1])
+    return lo < hi
+
+
+def is_occluded(p: Coord, q: Coord, walls: Iterable[Coord]) -> bool:
+    """True iff some intermediate wall (not p, not q) blocks the ray p -> q.
+
+    Only walls inside the bounding box of p and q can meet the segment, since
+    the segment never leaves that box; others are skipped as an optimization
+    that does not change the result.
+    """
+    r_lo, r_hi = sorted((p[0], q[0]))
+    c_lo, c_hi = sorted((p[1], q[1]))
+    for w in walls:
+        if w == p or w == q:
+            continue  # player cell and target cell never occlude
+        if not (r_lo <= w[0] <= r_hi and c_lo <= w[1] <= c_hi):
+            continue
+        if segment_crosses_cell_interior(p, q, w):
+            return True
+    return False
+
+
+def is_cell_visible(config: WorldConfig, state: WorldState, target_pos: Coord) -> bool:
+    """Whether in-bounds `target_pos` in the player's current room is visible.
+
+    Geometry only: considers walls of the current room as occluders; doors,
+    safes and keys never block sight (§9.2). Reads `state` without mutating it,
+    consumes no randomness, and does not inspect entity contents.
+    """
+    r, c = target_pos
+    if not (0 <= r < config.room_height and 0 <= c < config.room_width):
+        raise ValueError(f"is_cell_visible expects an in-bounds cell, got {target_pos}")
+    if target_pos == state.player_pos:
+        return True
+    walls = config.walls_by_room.get(state.player_room, frozenset())
+    return not is_occluded(state.player_pos, target_pos, walls)
 
