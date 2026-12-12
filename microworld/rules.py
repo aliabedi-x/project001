@@ -17,8 +17,9 @@ from microworld.config import (
 from microworld.state import KeyLocation, PendingEvent, WorldState
 
 MoveAction = Literal["move_up", "move_down", "move_left", "move_right"]
-UnimplementedSimpleAction = Literal["open", "close", "unlock"]
-SimpleAction = Union[MoveAction, UnimplementedSimpleAction]
+OpenCloseAction = Literal["open", "close"]
+InteractionAction = Literal["open", "close", "unlock"]
+SimpleAction = Union[MoveAction, InteractionAction]
 
 
 @dataclass(frozen=True)
@@ -319,4 +320,71 @@ def apply_unlock(config: WorldConfig, state: WorldState) -> set[str]:
         unlocked_door_ids.add(door_id)
 
     return unlocked_door_ids
+
+
+@dataclass(frozen=True)
+class DirectOpenCloseEffects:
+    """Targets whose state actually changed in the direct phase (§7 phase 2).
+
+    No-op targets (already in the requested state) and failed targets
+    (locked doors, inaccessible doors/safes) never appear here, so they
+    cannot trigger R-remote or create/cancel events downstream.
+    """
+
+    opened_doors: frozenset[str] = frozenset()
+    closed_doors: frozenset[str] = frozenset()
+    opened_safes: frozenset[str] = frozenset()
+    closed_safes: frozenset[str] = frozenset()
+
+
+def _is_safe_accessible_from_snapshot(
+    state: WorldState, safe_cfg: SafeConfig
+) -> bool:
+    return (
+        safe_cfg.room_id == state.player_room
+        and state.player_pos == _safe_access_cell(safe_cfg)
+    )
+
+
+def apply_open_close(
+    config: WorldConfig, state: WorldState, action: OpenCloseAction
+) -> DirectOpenCloseEffects:
+    """Direct effects of `open` / `close` (§3.1, §3.4).
+
+    Phase A discovers every eligible door and safe from the unmodified
+    pre-action state; phase B applies all of them together. Doors are keyed
+    by logical door_id, so two endpoint representations can never produce
+    two targets. Remote synchronization and events are NOT handled here.
+    """
+    target_open = action == "open"
+
+    # Phase A: target discovery on the pre-action snapshot.
+    door_targets: list[str] = []
+    for door_id in sorted(config.doors.keys()):
+        door_state = state.door_states[door_id]
+        if door_state.is_locked:
+            continue  # locked doors can be neither opened nor closed
+        if door_state.is_open == target_open:
+            continue  # no-op: already in the requested state
+        if _is_door_accessible_from_snapshot(config, state, config.doors[door_id]):
+            door_targets.append(door_id)
+
+    safe_targets: list[str] = []
+    for safe_id in sorted(config.safes.keys()):
+        if state.safe_states[safe_id].is_open == target_open:
+            continue
+        if _is_safe_accessible_from_snapshot(state, config.safes[safe_id]):
+            safe_targets.append(safe_id)
+
+    # Phase B: apply all successful direct effects simultaneously.
+    for door_id in door_targets:
+        state.door_states[door_id].is_open = target_open
+    for safe_id in safe_targets:
+        state.safe_states[safe_id].is_open = target_open
+
+    doors = frozenset(door_targets)
+    safes = frozenset(safe_targets)
+    if target_open:
+        return DirectOpenCloseEffects(opened_doors=doors, opened_safes=safes)
+    return DirectOpenCloseEffects(closed_doors=doors, closed_safes=safes)
 

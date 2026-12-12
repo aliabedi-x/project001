@@ -10,6 +10,7 @@ from microworld.rules import (
     PickUpAction,
     apply_drop,
     apply_local_move,
+    apply_open_close,
     apply_pick_up,
     apply_remote_and_delayed_phases,
     apply_unlock
@@ -30,10 +31,8 @@ def _validate_action(action: Action) -> None:
         raise ValueError(f"Invalid key color for DropAction: {action.color!r}")
 
     if isinstance(action, str):
-        if action == 'unlock':
+        if action in ("open", "close", "unlock"):
             return
-        if action in ("open", "close"):
-            raise NotImplementedError(f"Action '{action}' is not implemented yet")
         if action in MOVE_DELTAS:
             return
 
@@ -75,6 +74,10 @@ class MicroWorldEnv:
             apply_drop(self.config, next_state, action.color)
         elif action == "unlock":
             apply_unlock(self.config, next_state)
+        elif action in ("open", "close"):
+            effects = apply_open_close(self.config, next_state, action)
+            directly_opened_doors = set(effects.opened_doors)
+            directly_closed_doors = set(effects.closed_doors)
         elif action in MOVE_DELTAS:
             apply_local_move(self.config, next_state, action)
 
