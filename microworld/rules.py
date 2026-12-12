@@ -118,7 +118,11 @@ def apply_local_move(config: WorldConfig, state: WorldState, action: MoveAction)
 
     door_match = _find_door_endpoint_at(config, state.player_room, target_pos)
     if door_match is not None:
-        door_cfg, _src_ep, dst_ep = door_match
+        door_cfg, src_ep, dst_ep = door_match
+        # §4 condition 1 / §2.4: crossing only from an axial neighbor of the
+        # source endpoint; moving into a door cell from an unrelated side fails.
+        if state.player_pos not in _axial_neighbors(src_ep):
+            return
         door_state = state.door_states[door_cfg.door_id]
         if door_state.is_locked or not door_state.is_open:
             return
