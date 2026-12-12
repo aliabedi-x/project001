@@ -105,3 +105,74 @@ However, I do not expect the gap to disappear completely because generalization 
 These explanations were added on December 8, 2026, after the original numerical predictions were recorded. They clarify the reasoning behind H1, H2, and H3 without modifying the original predicted values.
 
 The original predictions remain unchanged and will be compared with the experimental results.
+
+
+---
+
+## Stage 1 — Limitations of Prediction and Probing
+
+**Date:** December 8, 2026  
+**Status:** Additional independent reasoning and completion of the initial research assessment.
+
+### 1. Why Next-Token Prediction Accuracy Is Not Sufficient
+
+**Reason 1 — Reliance on Statistical Shortcuts**
+
+A Transformer may achieve high next-token prediction accuracy by learning frequent patterns and statistical regularities in the training data rather than learning the underlying rules governing the world.
+
+Therefore, high predictive accuracy alone does not demonstrate that the model has developed a coherent internal representation of the environment.
+
+**Reason 2 — Hidden Long-Term State Failures**
+
+Overall next-token accuracy aggregates performance across many prediction steps. Frequent and relatively simple events may dominate the evaluation, potentially hiding failures on rare but important state transitions.
+
+For example, a model might correctly predict most ordinary movements while failing to remember that a door was opened many steps earlier.
+
+Such failures would suggest that the model has not reliably learned to maintain and update important hidden-state information over time.
+
+### 2. Why Probe Accuracy Is Not Sufficient
+
+**Reason 1 — Decodability Does Not Establish Causal Use**
+
+A linear probe may successfully extract hidden-state information from a Transformer's internal activations, but this does not prove that the Transformer itself uses that information when generating predictions.
+
+Information being decodable from an internal representation is not equivalent to demonstrating that the information causally influences the model's behavior.
+
+**Reason 2 — Probe Capacity and Statistical Shortcuts**
+
+A probe may learn patterns or correlations from the probing dataset rather than reveal a meaningful and structured representation of the underlying world.
+
+A sufficiently powerful probe may learn much of the target task itself. Even simpler probes can exploit statistical shortcuts.
+
+Therefore, probe accuracy must be interpreted carefully and evaluated using appropriate control experiments.
+
+### 3. My Criteria for Accepting or Rejecting a World-Model Claim
+
+**Criteria for Acceptance**
+
+I would expect a model that has learned a coherent representation of the world to demonstrate more than high next-token prediction or probe accuracy.
+
+In particular, I would require evidence that:
+
+1. The model can correctly predict the consequences of known rules in multiple unseen combinations of objects, properties, and situations.
+2. Its success generalizes across several different scenarios rather than being limited to a single successful example.
+3. It can preserve and update relevant hidden-state information over long sequences.
+4. Its predictions remain consistent with the world's rules, including when important events occurred many steps earlier.
+
+These criteria would provide stronger evidence that the model has learned generalizable world dynamics rather than merely memorizing patterns.
+
+**Criteria for Rejection**
+
+I would not consider the evidence sufficient to claim that the model has learned a coherent world model if it performs well on unseen combinations but repeatedly violates the world's established rules.
+
+For example, if the model correctly predicts several novel object interactions but later predicts that an opened door is closed despite no intervening event changing its state, I would regard this as evidence of a failure in long-term state tracking and world consistency.
+
+Therefore, successful compositional generalization alone would not be sufficient for me to accept the world-model claim.
+
+### 4. Interpretation
+
+These are my initial research criteria, not a proof that a model internally represents the world in a particular way.
+
+The goal is to evaluate several independent forms of evidence and distinguish predictive performance, decodable information, and consistent behavior.
+
+This section documents my reasoning after completing the initial assessment. The numerical predictions originally recorded on December 5, 2026, remain unchanged.
