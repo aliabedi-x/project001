@@ -154,11 +154,7 @@ def test_multiple_intervening_walls() -> None:
     config, state = _world({(3, 5), (4, 5)})
     assert is_cell_visible(config, state, (4, 5))
     assert not is_cell_visible(config, state, (3, 5))
-<<<<<<< Updated upstream
-    assert not is_cell_visible(config, state, (2, 5))  # outside 5x5 but geometry still holds
-=======
     assert not is_cell_visible(config, state, (2, 5))  # outside 5x5 but geometry still holds, it's a geometry test
->>>>>>> Stashed changes
 
 
 def test_no_walls_everything_visible() -> None:
